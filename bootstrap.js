@@ -8,6 +8,9 @@
   const submit = document.getElementById('login-submit');
   const logoutButton = document.getElementById('logout-button');
   const isStaticHost = window.location.hostname.endsWith('github.io');
+  const staticSessionKey = 'cuckoo-crm-authenticated-v1';
+  const staticAuthSalt = '8f4bc79a3de21564bba08f329c71472e';
+  const staticAuthHash = 'dd07bd85aadccddad03d7fa8a6623032025a72e3037ac7a35c72aaf100b7b440';
   const nativeStorage = window.localStorage;
   const oldState = {};
   for (let i = 0; i < nativeStorage.length; i += 1) {
@@ -17,6 +20,40 @@
 
   let values = {};
   let writeQueue = Promise.resolve();
+  function bytesFromHex(hex) {
+    return Uint8Array.from(hex.match(/.{2}/g), byte => Number.parseInt(byte, 16));
+  }
+
+  async function verifyStaticLogin(loginId, password) {
+    const key = await crypto.subtle.importKey(
+      'raw',
+      new TextEncoder().encode(`${loginId.trim()}\0${password}`),
+      'PBKDF2',
+      false,
+      ['deriveBits']
+    );
+    const bits = await crypto.subtle.deriveBits({
+      name: 'PBKDF2',
+      hash: 'SHA-256',
+      salt: bytesFromHex(staticAuthSalt),
+      iterations: 310000
+    }, key, 256);
+    const candidate = Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
+    let mismatch = candidate.length ^ staticAuthHash.length;
+    for (let index = 0; index < staticAuthHash.length; index += 1) {
+      mismatch |= candidate.charCodeAt(index) ^ staticAuthHash.charCodeAt(index);
+    }
+    return mismatch === 0;
+  }
+
+  async function playLoginSuccess(openCRM) {
+    loginCard.hidden = true;
+    loginSuccess.hidden = false;
+    loginScreen.classList.add('login-screen--success');
+    await new Promise(resolve => window.setTimeout(resolve, 1700));
+    await openCRM();
+  }
+
   function showLogin(message = '') {
     appShell.hidden = true;
     loginScreen.hidden = false;
@@ -109,14 +146,33 @@
     loadApp();
   }
 
-  function enterStaticCRM() {
-    loginScreen.hidden = true;
+  function enterStaticCRM(animate = false) {
+    logoutButton.hidden = false;
+    loginScreen.hidden = false;
+    loginScreen.classList.toggle('login-screen--leaving', animate);
     appShell.hidden = false;
-    logoutButton.hidden = true;
+    appShell.classList.toggle('app-shell--entering', animate);
+    if (animate) {
+      requestAnimationFrame(() => requestAnimationFrame(() => appShell.classList.remove('app-shell--entering')));
+      window.setTimeout(() => {
+        loginScreen.hidden = true;
+        loginScreen.classList.remove('login-screen--leaving', 'login-screen--success');
+      }, 480);
+    } else {
+      loginScreen.hidden = true;
+    }
     loadApp();
   }
 
   async function checkSession() {
+    if (isStaticHost) {
+      if (sessionStorage.getItem(staticSessionKey) === 'yes') {
+        enterStaticCRM();
+      } else {
+        showLogin();
+      }
+      return;
+    }
     const response = await fetch('/api/status');
     const result = await response.json();
     if (result.authenticated) await enterCRM();
@@ -130,17 +186,20 @@
     submit.textContent = 'Signing in…';
     const data = Object.fromEntries(new FormData(loginForm).entries());
     try {
-      const response = await fetch('/api/login', {
-        method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify(data)
-      });
-      const result = await response.json();
-      if (!response.ok) throw new Error(result.error || 'Sign in failed');
-      loginCard.hidden = true;
-      loginSuccess.hidden = false;
-      loginScreen.classList.add('login-screen--success');
-      await new Promise(resolve => window.setTimeout(resolve, 1700));
-      await enterCRM(true);
+      if (isStaticHost) {
+        const valid = await verifyStaticLogin(String(data.loginId || ''), String(data.password || ''));
+        if (!valid) throw new Error('Login ID or password is incorrect');
+        sessionStorage.setItem(staticSessionKey, 'yes');
+        await playLoginSuccess(() => enterStaticCRM(true));
+      } else {
+        const response = await fetch('/api/login', {
+          method: 'POST', headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(data)
+        });
+        const result = await response.json();
+        if (!response.ok) throw new Error(result.error || 'Sign in failed');
+        await playLoginSuccess(() => enterCRM(true));
+      }
     } catch (error) {
       loginScreen.classList.remove('login-screen--success');
       loginCard.hidden = false;
@@ -153,15 +212,14 @@
 
   logoutButton.addEventListener('click', async () => {
     await writeQueue;
+    if (isStaticHost) {
+      sessionStorage.removeItem(staticSessionKey);
+      window.location.reload();
+      return;
+    }
     await fetch('/api/logout', { method: 'POST' });
     window.location.reload();
   });
 
-  checkSession().catch(error => {
-    if (isStaticHost) {
-      enterStaticCRM();
-      return;
-    }
-    showLogin(`${error.message}. Please start the CRM server and refresh.`);
-  });
+  checkSession().catch(error => showLogin(`${error.message}. Please start the CRM server and refresh.`));
 })();
