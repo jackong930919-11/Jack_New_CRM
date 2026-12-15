@@ -9,8 +9,7 @@
   const logoutButton = document.getElementById('logout-button');
   const isStaticHost = window.location.hostname.endsWith('github.io');
   const staticSessionKey = 'cuckoo-crm-authenticated-v1';
-  const staticAuthSalt = '8f4bc79a3de21564bba08f329c71472e';
-  const staticAuthHash = 'dd07bd85aadccddad03d7fa8a6623032025a72e3037ac7a35c72aaf100b7b440';
+  const supabaseSessionKey = 'cuckoo-crm-supabase-session-v1';
   const supabaseUrl = 'https://peolrmtjvlgtvfoxxoxi.supabase.co';
   const supabasePublishableKey = 'sb_publishable_FiHrJrwhkJ6FUE7zoCfFJQ_HGezsuD0';
   const nativeStorage = window.localStorage;
@@ -22,30 +21,56 @@
 
   let values = {};
   let writeQueue = Promise.resolve();
-  function bytesFromHex(hex) {
-    return Uint8Array.from(hex.match(/.{2}/g), byte => Number.parseInt(byte, 16));
+  let supabaseSession = null;
+
+  function saveSupabaseSession(session) {
+    supabaseSession = session;
+    sessionStorage.setItem(supabaseSessionKey, JSON.stringify(session));
   }
 
-  async function verifyStaticLogin(loginId, password) {
-    const key = await crypto.subtle.importKey(
-      'raw',
-      new TextEncoder().encode(`${loginId.trim()}\0${password}`),
-      'PBKDF2',
-      false,
-      ['deriveBits']
-    );
-    const bits = await crypto.subtle.deriveBits({
-      name: 'PBKDF2',
-      hash: 'SHA-256',
-      salt: bytesFromHex(staticAuthSalt),
-      iterations: 310000
-    }, key, 256);
-    const candidate = Array.from(new Uint8Array(bits), byte => byte.toString(16).padStart(2, '0')).join('');
-    let mismatch = candidate.length ^ staticAuthHash.length;
-    for (let index = 0; index < staticAuthHash.length; index += 1) {
-      mismatch |= candidate.charCodeAt(index) ^ staticAuthHash.charCodeAt(index);
+  async function signInSupabase(loginId, password) {
+    const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=password`, {
+      method: 'POST',
+      headers: {
+        apikey: supabasePublishableKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({
+        email: `${loginId.trim()}@crm.local`,
+        password
+      })
+    });
+    const result = await response.json();
+    if (!response.ok) {
+      throw new Error('Login ID or password is incorrect');
     }
-    return mismatch === 0;
+    saveSupabaseSession(result);
+    return result;
+  }
+
+  async function restoreSupabaseSession() {
+    const saved = sessionStorage.getItem(supabaseSessionKey);
+    if (!saved) throw new Error('Please sign in again');
+    const session = JSON.parse(saved);
+    if (session.expires_at * 1000 > Date.now() + 30000) {
+      supabaseSession = session;
+      return session;
+    }
+    const response = await fetch(`${supabaseUrl}/auth/v1/token?grant_type=refresh_token`, {
+      method: 'POST',
+      headers: {
+        apikey: supabasePublishableKey,
+        'Content-Type': 'application/json'
+      },
+      body: JSON.stringify({ refresh_token: session.refresh_token })
+    });
+    const refreshed = await response.json();
+    if (!response.ok) {
+      sessionStorage.removeItem(supabaseSessionKey);
+      throw new Error('Your session expired. Please sign in again.');
+    }
+    saveSupabaseSession(refreshed);
+    return refreshed;
   }
 
   async function playLoginSuccess(openCRM) {
@@ -107,10 +132,10 @@
     Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
   }
 
-  function supabaseHeaders(extra = {}) {
+  function supabaseHeaders(accessToken, extra = {}) {
     return {
       apikey: supabasePublishableKey,
-      Authorization: `Bearer ${supabasePublishableKey}`,
+      Authorization: `Bearer ${accessToken}`,
       ...extra
     };
   }
@@ -125,9 +150,10 @@
   }
 
   async function supabaseRequest(path, options = {}) {
+    const session = supabaseSession || await restoreSupabaseSession();
     const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
       ...options,
-      headers: supabaseHeaders(options.headers)
+      headers: supabaseHeaders(session.access_token, options.headers)
     });
     if (!response.ok) {
       const message = await response.text();
@@ -199,7 +225,13 @@
 
   async function upsertSupabaseState(state) {
     const updatedAt = new Date().toISOString();
-    const rows = Object.entries(state).map(([key, value]) => ({ key, value, updated_at: updatedAt }));
+    const session = supabaseSession || await restoreSupabaseSession();
+    const rows = Object.entries(state).map(([key, value]) => ({
+      key,
+      value,
+      owner_id: session.user.id,
+      updated_at: updatedAt
+    }));
     if (!rows.length) return;
     await supabaseRequest('crm_state?on_conflict=key', {
       method: 'POST',
@@ -273,8 +305,14 @@
   async function checkSession() {
     if (isStaticHost) {
       if (sessionStorage.getItem(staticSessionKey) === 'yes') {
-        await installSupabaseStorage();
-        enterStaticCRM();
+        try {
+          await restoreSupabaseSession();
+          await installSupabaseStorage();
+          enterStaticCRM();
+        } catch (error) {
+          sessionStorage.removeItem(staticSessionKey);
+          showLogin(error.message);
+        }
       } else {
         showLogin();
       }
@@ -294,8 +332,7 @@
     const data = Object.fromEntries(new FormData(loginForm).entries());
     try {
       if (isStaticHost) {
-        const valid = await verifyStaticLogin(String(data.loginId || ''), String(data.password || ''));
-        if (!valid) throw new Error('Login ID or password is incorrect');
+        await signInSupabase(String(data.loginId || ''), String(data.password || ''));
         await installSupabaseStorage();
         sessionStorage.setItem(staticSessionKey, 'yes');
         await playLoginSuccess(() => enterStaticCRM(true));
@@ -321,7 +358,14 @@
   logoutButton.addEventListener('click', async () => {
     await writeQueue;
     if (isStaticHost) {
+      if (supabaseSession?.access_token) {
+        await fetch(`${supabaseUrl}/auth/v1/logout`, {
+          method: 'POST',
+          headers: supabaseHeaders(supabaseSession.access_token)
+        });
+      }
       sessionStorage.removeItem(staticSessionKey);
+      sessionStorage.removeItem(supabaseSessionKey);
       window.location.reload();
       return;
     }
