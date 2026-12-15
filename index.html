@@ -12,13 +12,45 @@
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
-  <div class="app-shell">
+  <section id="login-screen" class="login-screen" hidden>
+    <div class="login-card">
+      <img class="login-logo" src="assets/c-logo-small.png" alt="CUCKOO" />
+      <p class="eyebrow">PERSONAL CUSTOMER WORKSPACE</p>
+      <h1>Welcome back</h1>
+      <p class="login-copy">Sign in to continue to your CRM.</p>
+      <form id="login-form">
+        <label for="login-id">Login ID</label>
+        <input id="login-id" name="loginId" autocomplete="username" required />
+        <label for="login-password">Password</label>
+        <input id="login-password" name="password" type="password" autocomplete="current-password" required />
+        <p id="login-error" class="login-error" role="alert"></p>
+        <button id="login-submit" class="primary-button login-submit" type="submit">Sign in</button>
+      </form>
+      <small class="login-footnote">Your CRM is private to your account.</small>
+    </div>
+    <div id="login-success" class="login-card login-success" role="status" aria-live="polite" hidden>
+      <div class="login-success-mark" aria-hidden="true">
+        <svg class="login-check-svg" viewBox="0 0 48 48" focusable="false"><path d="M10 24.5 20 34 38 14" /></svg>
+        <svg class="check-sparkle check-sparkle-one" viewBox="0 0 20 20" focusable="false"><path d="M10 0 12.5 7.5 20 10 12.5 12.5 10 20 7.5 12.5 0 10 7.5 7.5Z" /></svg>
+        <svg class="check-sparkle check-sparkle-two" viewBox="0 0 20 20" focusable="false"><path d="M10 0 12.5 7.5 20 10 12.5 12.5 10 20 7.5 12.5 0 10 7.5 7.5Z" /></svg>
+      </div>
+      <p class="eyebrow">WELCOME TO YOUR WORKSPACE</p>
+      <h1>登录成功</h1>
+      <p class="login-copy">正在为你打开 Dashboard…</p>
+      <div class="login-success-progress"><span></span></div>
+    </div>
+  </section>
+  <div class="app-shell" hidden>
     <aside class="sidebar" id="sidebar">
       <a class="brand" href="#dashboard" aria-label="CUCKOO CRM home"><img class="brand-mark" src="assets/c-logo-small.png" alt="CUCKOO" /><span class="brand-name">CUCKOO<span>CRM</span></span></a>
       <div class="side-caption">WORKSPACE</div>
       <nav class="nav-list" aria-label="Main navigation">
         <button class="nav-item active" data-page="dashboard"><span class="nav-icon">◫</span><span class="nav-label">Dashboard</span></button>
-        <button class="nav-item" data-page="contacts"><span class="nav-icon">♙</span><span class="nav-label">Contacts</span><span class="nav-count" id="contact-count">0</span></button>
+        <button class="nav-item contacts-nav-toggle" data-action="toggle-contacts-menu" data-group="contacts" aria-expanded="true" aria-controls="contacts-submenu"><span class="nav-icon">♙</span><span class="nav-label">Contacts</span><span class="nav-count" id="contact-count">0</span><span class="nav-chevron">⌄</span></button>
+        <div class="nav-sub-list contacts-sub-list" id="contacts-submenu" aria-label="Contact categories">
+          <button class="nav-sub-item" data-page="contacts"><span>♙</span><span class="nav-label">Customer Contacts</span></button>
+          <button class="nav-sub-item" data-page="potential-contacts"><span>↗</span><span class="nav-label">Follow-up Customer (Potential)</span><span class="nav-count" id="potential-count">0</span></button>
+        </div>
         <button class="nav-item" data-page="tasks"><span class="nav-icon">☑</span><span class="nav-label">Tasks</span></button>
         <div class="nav-sub-list" aria-label="Customer term reminders">
           <button class="nav-sub-item" data-page="obligation-ending"><span>◷</span><span class="nav-label">Obligation ending</span></button>
@@ -27,6 +59,7 @@
         </div>
         <button class="nav-item" data-page="birthdays"><span class="nav-icon">♧</span><span class="nav-label">Birthday wishes</span></button>
         <button class="nav-item" data-page="templates"><span class="nav-icon">✉</span><span class="nav-label">Message Templates</span></button>
+        <button class="nav-item" data-page="service-ticket"><span class="nav-icon">▣</span><span class="nav-label">Service &amp; Ticket</span><span class="nav-count" id="service-ticket-count">0</span></button>
         <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span class="nav-label">Settings</span></button>
       </nav>
       <div class="sidebar-bottom">
@@ -42,7 +75,7 @@
       <header class="topbar">
         <button class="icon-button sidebar-toggle" id="sidebar-toggle" aria-label="Collapse sidebar">☰</button>
         <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-current">Dashboard</strong></div>
-        <div class="top-actions"><span class="today" id="today-label"></span><button class="icon-button theme-toggle" id="theme-toggle" aria-label="Toggle color theme">☾</button><span class="top-avatar">J</span></div>
+        <div class="top-actions"><span class="today" id="today-label"></span><button class="icon-button theme-toggle" id="theme-toggle" aria-label="Toggle color theme">☾</button><span class="top-avatar">J</span><button type="button" class="logout-button" id="logout-button">Log out</button></div>
       </header>
       <section id="page-content" class="page-content"></section>
     </main>
@@ -52,6 +85,7 @@
   <div id="workspace-settings-root"></div>
   <div id="net-sales-date-root"></div>
   <div id="contact-whatsapp-root"></div>
-  <script src="app.js"></script>
+  <div id="service-ticket-solve-root"></div>
+  <script src="bootstrap.js"></script>
 </body>
 </html>
