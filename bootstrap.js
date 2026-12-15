@@ -11,6 +11,8 @@
   const staticSessionKey = 'cuckoo-crm-authenticated-v1';
   const staticAuthSalt = '8f4bc79a3de21564bba08f329c71472e';
   const staticAuthHash = 'dd07bd85aadccddad03d7fa8a6623032025a72e3037ac7a35c72aaf100b7b440';
+  const supabaseUrl = 'https://peolrmtjvlgtvfoxxoxi.supabase.co';
+  const supabasePublishableKey = 'sb_publishable_FiHrJrwhkJ6FUE7zoCfFJQ_HGezsuD0';
   const nativeStorage = window.localStorage;
   const oldState = {};
   for (let i = 0; i < nativeStorage.length; i += 1) {
@@ -105,6 +107,100 @@
     Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
   }
 
+  function supabaseHeaders(extra = {}) {
+    return {
+      apikey: supabasePublishableKey,
+      Authorization: `Bearer ${supabasePublishableKey}`,
+      ...extra
+    };
+  }
+
+  function showSyncError(error) {
+    console.error(error);
+    const toast = document.querySelector('.toast');
+    if (!toast) return;
+    toast.textContent = 'Cloud sync failed. Your latest change is saved in this browser only.';
+    toast.classList.add('show');
+    window.setTimeout(() => toast.classList.remove('show'), 5000);
+  }
+
+  async function supabaseRequest(path, options = {}) {
+    const response = await fetch(`${supabaseUrl}/rest/v1/${path}`, {
+      ...options,
+      headers: supabaseHeaders(options.headers)
+    });
+    if (!response.ok) {
+      const message = await response.text();
+      throw new Error(`Cloud database request failed (${response.status}): ${message}`);
+    }
+    return response;
+  }
+
+  async function installSupabaseStorage() {
+    const response = await supabaseRequest('crm_state?select=key,value');
+    const rows = await response.json();
+    const state = Object.fromEntries(rows.map(row => [row.key, row.value]));
+    const missing = {};
+    for (const [key, value] of Object.entries(oldState)) {
+      if (!(key in state)) missing[key] = value;
+    }
+    if (Object.keys(missing).length) {
+      await upsertSupabaseState(missing);
+      Object.assign(state, missing);
+    }
+    values = { ...state };
+    for (const [key, value] of Object.entries(state)) nativeStorage.setItem(key, value);
+
+    const storage = {
+      get length() { return Object.keys(values).length; },
+      key(index) { return Object.keys(values)[index] ?? null; },
+      getItem(key) { return Object.prototype.hasOwnProperty.call(values, String(key)) ? values[String(key)] : null; },
+      setItem(key, value) {
+        const name = String(key);
+        const content = String(value);
+        values[name] = content;
+        nativeStorage.setItem(name, content);
+        writeQueue = writeQueue
+          .then(() => upsertSupabaseState({ [name]: content }))
+          .catch(showSyncError);
+      },
+      removeItem(key) {
+        const name = String(key);
+        delete values[name];
+        nativeStorage.removeItem(name);
+        writeQueue = writeQueue
+          .then(() => supabaseRequest(`crm_state?key=eq.${encodeURIComponent(name)}`, { method: 'DELETE' }))
+          .catch(showSyncError);
+      },
+      clear() {
+        const keys = Object.keys(values);
+        values = {};
+        keys.forEach(key => nativeStorage.removeItem(key));
+        writeQueue = writeQueue
+          .then(() => Promise.all(keys.map(key => supabaseRequest(
+            `crm_state?key=eq.${encodeURIComponent(key)}`,
+            { method: 'DELETE' }
+          ))))
+          .catch(showSyncError);
+      }
+    };
+    Object.defineProperty(window, 'localStorage', { configurable: true, value: storage });
+  }
+
+  async function upsertSupabaseState(state) {
+    const updatedAt = new Date().toISOString();
+    const rows = Object.entries(state).map(([key, value]) => ({ key, value, updated_at: updatedAt }));
+    if (!rows.length) return;
+    await supabaseRequest('crm_state?on_conflict=key', {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        Prefer: 'resolution=merge-duplicates,return=minimal'
+      },
+      body: JSON.stringify(rows)
+    });
+  }
+
   function loadApp() {
     if (document.getElementById('app-script')) return;
     const script = document.createElement('script');
@@ -167,6 +263,7 @@
   async function checkSession() {
     if (isStaticHost) {
       if (sessionStorage.getItem(staticSessionKey) === 'yes') {
+        await installSupabaseStorage();
         enterStaticCRM();
       } else {
         showLogin();
@@ -189,6 +286,7 @@
       if (isStaticHost) {
         const valid = await verifyStaticLogin(String(data.loginId || ''), String(data.password || ''));
         if (!valid) throw new Error('Login ID or password is incorrect');
+        await installSupabaseStorage();
         sessionStorage.setItem(staticSessionKey, 'yes');
         await playLoginSuccess(() => enterStaticCRM(true));
       } else {
