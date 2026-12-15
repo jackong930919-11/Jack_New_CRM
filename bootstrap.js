@@ -142,7 +142,17 @@
     const state = Object.fromEntries(rows.map(row => [row.key, row.value]));
     const missing = {};
     for (const [key, value] of Object.entries(oldState)) {
-      if (!(key in state)) missing[key] = value;
+      let remoteIsEmpty = false;
+      let localIsEmpty = false;
+      try {
+        const remoteValue = key in state ? JSON.parse(state[key]) : undefined;
+        const localValue = JSON.parse(value);
+        remoteIsEmpty = Array.isArray(remoteValue) && remoteValue.length === 0;
+        localIsEmpty = Array.isArray(localValue) && localValue.length === 0;
+      } catch {
+        // Non-JSON CRM preferences still use the cloud value when present.
+      }
+      if (!(key in state) || (remoteIsEmpty && !localIsEmpty)) missing[key] = value;
     }
     if (Object.keys(missing).length) {
       await upsertSupabaseState(missing);
