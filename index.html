@@ -1,0 +1,57 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <meta name="theme-color" content="#79121c" />
+  <link rel="icon" type="image/png" href="assets/c-logo-small.png" />
+  <title>CUCKOO CRM</title>
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Manrope:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <aside class="sidebar" id="sidebar">
+      <a class="brand" href="#dashboard" aria-label="CUCKOO CRM home"><img class="brand-mark" src="assets/c-logo-small.png" alt="CUCKOO" /><span class="brand-name">CUCKOO<span>CRM</span></span></a>
+      <div class="side-caption">WORKSPACE</div>
+      <nav class="nav-list" aria-label="Main navigation">
+        <button class="nav-item active" data-page="dashboard"><span class="nav-icon">◫</span><span class="nav-label">Dashboard</span></button>
+        <button class="nav-item" data-page="contacts"><span class="nav-icon">♙</span><span class="nav-label">Contacts</span><span class="nav-count" id="contact-count">0</span></button>
+        <button class="nav-item" data-page="tasks"><span class="nav-icon">☑</span><span class="nav-label">Tasks</span></button>
+        <div class="nav-sub-list" aria-label="Customer term reminders">
+          <button class="nav-sub-item" data-page="obligation-ending"><span>◷</span><span class="nav-label">Obligation ending</span></button>
+          <button class="nav-sub-item" data-page="contract-ended"><span>✓</span><span class="nav-label">Contract ended</span></button>
+          <button class="nav-sub-item" data-page="service-month-alert"><span>◉</span><span class="nav-label">Service month alert</span></button>
+        </div>
+        <button class="nav-item" data-page="birthdays"><span class="nav-icon">♧</span><span class="nav-label">Birthday wishes</span></button>
+        <button class="nav-item" data-page="templates"><span class="nav-icon">✉</span><span class="nav-label">Message Templates</span></button>
+        <button class="nav-item" data-page="settings"><span class="nav-icon">⚙</span><span class="nav-label">Settings</span></button>
+      </nav>
+      <div class="sidebar-bottom">
+        <div class="sidebar-note"><span class="note-icon">✦</span><div><strong>Your customer hub</strong><small>Keep every relationship close.</small></div></div>
+        <div class="profile"><span class="avatar">J</span><span class="profile-copy"><strong id="workspace-name">My workspace</strong><small id="workspace-description">Personal CRM</small></span><button type="button" class="profile-more" data-action="workspace-menu-toggle" aria-label="Workspace menu" aria-expanded="false">···</button></div>
+      </div>
+      <div class="workspace-menu" id="workspace-menu" hidden role="menu" aria-label="Workspace actions">
+        <button type="button" role="menuitem" data-action="edit-workspace">⚙ <span>Workspace settings</span></button>
+        <button type="button" role="menuitem" data-action="download-workspace-backup">⇩ <span>Download backup</span></button>
+      </div>
+    </aside>
+    <main class="main-area">
+      <header class="topbar">
+        <button class="icon-button sidebar-toggle" id="sidebar-toggle" aria-label="Collapse sidebar">☰</button>
+        <div class="breadcrumb"><span>Workspace</span><span class="crumb-slash">/</span><strong id="crumb-current">Dashboard</strong></div>
+        <div class="top-actions"><span class="today" id="today-label"></span><button class="icon-button theme-toggle" id="theme-toggle" aria-label="Toggle color theme">☾</button><span class="top-avatar">J</span></div>
+      </header>
+      <section id="page-content" class="page-content"></section>
+    </main>
+  </div>
+  <div class="toast" id="toast" role="status"></div>
+  <div id="daily-greeting-root"></div>
+  <div id="workspace-settings-root"></div>
+  <div id="net-sales-date-root"></div>
+  <div id="contact-whatsapp-root"></div>
+  <script src="app.js"></script>
+</body>
+</html>
